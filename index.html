@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGL Sniper FPS - Enhanced</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background-color: #0a0a0a;
+            color: white;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #canvas {
+            display: block;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 20px;
+            text-align: center;
+            line-height: 20px;
+        }
+        
+        #scope-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, transparent 40%, rgba(0, 0, 0, 0.95) 40.5%);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        
+        #hud {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 5px;
+        }
+        
+        #ammo {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+        
+        #health {
+            font-size: 18px;
+            color: #ff3333;
+        }
+        
+        #message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 36px;
+            color: #ffcc00;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px 40px;
+            border-radius: 10px;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+        }
+        
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        
+        #start-screen h1 {
+            font-size: 48px;
+            margin-bottom: 30px;
+            color: #ffcc00;
+            text-shadow: 0 0 10px rgba(255, 204, 0, 0.5);
+        }
+        
+        #start-button {
+            background: #ffcc00;
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        #start-button:hover {
+            background: #ffdd44;
+            transform: scale(1.05);
+        }
+        
+        #instructions {
+            margin-top: 30px;
+            text-align: center;
+            max-width: 600px;
+            line-height: 1.6;
+        }
+        
+        #instructions p {
+            margin-bottom: 10px;
+        }
+        
+        .key {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin: 0 5px;
+        }
+        
+        #movement-help {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 5px;
+            opacity: 1;
+            transition: opacity 2s ease;
+        }
+        
+        #damage-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 0, 0, 0.3);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+        
+        <div id="ui">
+            <div id="crosshair">+</div>
+            <div id="scope-overlay"></div>
+            <div id="damage-overlay"></div>
+            
+            <div id="hud">
+                <div id="ammo">Ammo: ∞</div>
+                <div id="health">Health: 100</div>
+            </div>
+            
+            <div id="message"></div>
+            <div id="movement-help">Press W, A, S, D to move | Right-click to zoom | Left-click to shoot</div>
+        </div>
+        
+        <div id="start-screen">
+            <h1>WEBGL SNIPER FPS</h1>
+            <button id="start-button">START MISSION</button>
+            <div id="instructions">
+                <p>Your mission: Eliminate all enemy targets in the facility.</p>
+                <p>Move: <span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span></p>
+                <p>Look: <span class="key">Mouse</span></p>
+                <p>Shoot: <span class="key">Left Click</span></p>
+                <p>Zoom: <span class="key">Right Click</span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.min.js"></script>
+
+    <script>
+        // Game variables
+        let camera, scene, renderer;
+        let controls;
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+        let canJump = false;
+        let prevTime = performance.now();
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        let enemies = [];
+        let enemyProjectiles = [];
+        let isZoomed = false;
+        let gameStarted = false;
+        let enemiesRemaining = 3;
+        let playerHealth = 100;
+        let lastEnemyAttack = 0;
+        let collisionObjects = [];
+
+        // Initialize the game
+        function init() {
+            // Create scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x303050);
+            scene.fog = new THREE.Fog(0x303050, 20, 100);
+            
+            // Create camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.6, 0);
+            
+            // Setup renderer
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            
+            // Create lighting
+            const ambientLight = new THREE.AmbientLight(0x404040);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 10);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 1024;
+            directionalLight.shadow.mapSize.height = 1024;
+            scene.add(directionalLight);
+            
+            // Create game environment
+            createMap();
+            createEnemies();
+            
+            // Setup controls
+            controls = new THREE.PointerLockControls(camera, document.body);
+            
+            // Event listeners
+            document.getElementById('start-button').addEventListener('click', function() {
+                startGame();
+            });
+            
+            document.addEventListener('click', function(event) {
+                if (gameStarted && controls.isLocked) {
+                    if (event.button === 0) { // Left click
+                        shoot();
+                    }
+                }
+            });
+            
+            document.addEventListener('contextmenu', function(e) {
+                if (gameStarted && controls.isLocked) {
+                    e.preventDefault();
+                    zoom();
+                }
+            });
+            
+            // Movement controls
+            document.addEventListener('keydown', onKeyDown, false);
+            document.addEventListener('keyup', onKeyUp, false);
+            
+            controls.addEventListener('lock', function() {
+                document.getElementById('crosshair').style.display = 'block';
+                document.getElementById('movement-help').style.opacity = 0;
+            });
+            
+            controls.addEventListener('unlock', function() {
+                document.getElementById('crosshair').style.display = 'none';
+            });
+            
+            window.addEventListener('resize', onWindowResize);
+            
+            // Start animation loop
+            animate();
+        }
+        
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            controls.lock();
+            gameStarted = true;
+        }
+        
+        function createMap() {
+            // Floor and ceiling material
+            const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.8 });
+            const ceilingMaterial = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5 });
+            
+            // Wall material
+            const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 0.7 });
+            
+            // First room
+            const room1 = new THREE.Group();
+            
+            // Floor
+            const floor1 = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 30), floorMaterial);
+            floor1.position.y = -0.5;
+            floor1.receiveShadow = true;
+            room1.add(floor1);
+            collisionObjects.push(floor1);
+            
+            // Ceiling
+            const ceiling1 = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 30), ceilingMaterial);
+            ceiling1.position.y = 4.5;
+            room1.add(ceiling1);
+            collisionObjects.push(ceiling1);
+            
+            // Walls
+            const wall1 = new THREE.Mesh(new THREE.BoxGeometry(30, 5, 1), wallMaterial);
+            wall1.position.z = -15;
+            wall1.position.y = 2;
+            wall1.castShadow = true;
+            room1.add(wall1);
+            collisionObjects.push(wall1);
+            
+            const wall2 = new THREE.Mesh(new THREE.BoxGeometry(30, 5, 1), wallMaterial);
+            wall2.position.z = 15;
+            wall2.position.y = 2;
+            wall2.castShadow = true;
+            room1.add(wall2);
+            collisionObjects.push(wall2);
+            
+            const wall3 = new THREE.Mesh(new THREE.BoxGeometry(1, 5, 30), wallMaterial);
+            wall3.position.x = -15;
+            wall3.position.y = 2;
+            wall3.castShadow = true;
+            room1.add(wall3);
+            collisionObjects.push(wall3);
+            
+            const wall4 = new THREE.Mesh(new THREE.BoxGeometry(1, 5, 30), wallMaterial);
+            wall4.position.x = 15;
+            wall4.position.y = 2;
+            wall4.castShadow = true;
+            room1.add(wall4);
+            collisionObjects.push(wall4);
+            
+            // Second room
+            const room2 = new THREE.Group();
+            room2.position.x = 35;
+            
+            // Floor
+            const floor2 = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 30), floorMaterial);
+            floor2.position.y = -0.5;
+            floor2.receiveShadow = true;
+            room2.add(floor2);
+            collisionObjects.push(floor2);
+            
+            // Ceiling
+            const ceiling2 = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 30), ceilingMaterial);
+            ceiling2.position.y = 4.5;
+            room2.add(ceiling2);
+            collisionObjects.push(ceiling2);
+            
+            // Walls
+            const wall5 = new THREE.Mesh(new THREE.BoxGeometry(30, 5, 1), wallMaterial);
+            wall5.position.z = -15;
+            wall5.position.y = 2;
+            wall5.castShadow = true;
+            room2.add(wall5);
+            collisionObjects.push(wall5);
+            
+            const wall6 = new THREE.Mesh(new THREE.BoxGeometry(30, 5, 1), wallMaterial);
+            wall6.position.z = 15;
+            wall6.position.y = 2;
+            wall6.castShadow = true;
+            room2.add(wall6);
+            collisionObjects.push(wall6);
+            
+            const wall7 = new THREE.Mesh(new THREE.BoxGeometry(1, 5, 30), wallMaterial);
+            wall7.position.x = -15;
+            wall7.position.y = 2;
+            wall7.castShadow = true;
+            room2.add(wall7);
+            collisionObjects.push(wall7);
+            
+            const wall8 = new THREE.Mesh(new THREE.BoxGeometry(1, 5, 30), wallMaterial);
+            wall8.position.x = 15;
+            wall8.position.y = 2;
+            wall8.castShadow = true;
+            room2.add(wall8);
+            collisionObjects.push(wall8);
+            
+            // Opening between rooms
+            const opening = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 2), wallMaterial);
+            opening.position.x = 15;
+            opening.position.y = 2;
+            opening.position.z = 0;
+            room1.add(opening);
+            collisionObjects.push(opening);
+            
+            const opening2 = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 2), wallMaterial);
+            opening2.position.x = -15;
+            opening2.position.y = 2;
+            opening2.position.z = 0;
+            room2.add(opening2);
+            collisionObjects.push(opening2);
+            
+            // Add some obstacles
+            const obstacleMaterial = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.8 });
+            
+            // Obstacles in room1
+            const obstacle1 = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), obstacleMaterial);
+            obstacle1.position.set(-10, 1.5, -10);
+            obstacle1.castShadow = true;
+            room1.add(obstacle1);
+            collisionObjects.push(obstacle1);
+            
+            const obstacle2 = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 3), obstacleMaterial);
+            obstacle2.position.set(5, 1, 8);
+            obstacle2.castShadow = true;
+            room1.add(obstacle2);
+            collisionObjects.push(obstacle2);
+            
+            // Obstacles in room2
+            const obstacle3 = new THREE.Mesh(new THREE.BoxGeometry(5, 2.5, 5), obstacleMaterial);
+            obstacle3.position.set(0, 1.25, 0);
+            obstacle3.castShadow = true;
+            room2.add(obstacle3);
+            collisionObjects.push(obstacle3);
+            
+            const obstacle4 = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 3, 16), obstacleMaterial);
+            obstacle4.position.set(-10, 1.5, -10);
+            obstacle4.castShadow = true;
+            room2.add(obstacle4);
+            collisionObjects.push(obstacle4);
+            
+            scene.add(room1);
+            scene.add(room2);
+        }
+        
+        function createEnemies() {
+            const enemyMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            
+            // Create 3 enemies at different positions
+            for (let i = 0; i < 3; i++) {
+                const enemy = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.5, 0.5, 2, 16),
+                    enemyMaterial
+                );
+                
+                // Position enemies in the two rooms
+                if (i === 0) {
+                    enemy.position.set(-10, 1, -5);
+                } else if (i === 1) {
+                    enemy.position.set(5, 1, 10);
+                } else {
+                    enemy.position.set(40, 1, 0);
+                }
+                
+                enemy.castShadow = true;
+                enemy.receiveShadow = true;
+                enemy.health = 100;
+                enemy.isEnemy = true;
+                enemy.lastAttack = 0;
+                
+                scene.add(enemy);
+                enemies.push(enemy);
+            }
+        }
+        
+        function shoot() {
+            // Create a raycaster from the camera position
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(), camera);
+            
+            // Calculate objects intersecting the picking ray
+            const intersects = raycaster.intersectObjects(scene.children);
+            
+            // Check if we hit an enemy
+            for (let i = 0; i < intersects.length; i++) {
+                if (intersects[i].object.isEnemy) {
+                    // Hit an enemy
+                    intersects[i].object.health -= 50;
+                    
+                    // Visual feedback for hit
+                    intersects[i].object.material.color.set(0xffff00);
+                    setTimeout(() => {
+                        if (intersects[i].object.material) {
+                            intersects[i].object.material.color.set(0xff0000);
+                        }
+                    }, 100);
+                    
+                    if (intersects[i].object.health <= 0) {
+                        // Enemy is dead, remove it
+                        scene.remove(intersects[i].object);
+                        enemiesRemaining--;
+                        
+                        if (enemiesRemaining <= 0) {
+                            showMessage("MISSION COMPLETE!");
+                        }
+                    }
+                    
+                    break;
+                }
+            }
+            
+            // Visual shooting effect
+            const shootEffect = new THREE.PointLight(0xffff00, 1, 10);
+            shootEffect.position.set(camera.position.x, camera.position.y, camera.position.z);
+            scene.add(shootEffect);
+            
+            // Remove the light after a short time
+            setTimeout(() => {
+                scene.remove(shootEffect);
+            }, 50);
+        }
+        
+        function zoom() {
+            isZoomed = !isZoomed;
+            
+            if (isZoomed) {
+                camera.fov = 35;
+                document.getElementById('scope-overlay').style.opacity = 1;
+            } else {
+                camera.fov = 75;
+                document.getElementById('scope-overlay').style.opacity = 0;
+            }
+            
+            camera.updateProjectionMatrix();
+        }
+        
+        function checkCollision(newPosition) {
+            const playerSize = 0.5;
+            const playerBox = new THREE.Box3().setFromCenterAndSize(
+                newPosition,
+                new THREE.Vector3(playerSize, 2, playerSize)
+            );
+            
+            for (const obj of collisionObjects) {
+                const objBox = new THREE.Box3().setFromObject(obj);
+                if (playerBox.intersectsBox(objBox)) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+        
+        function updateEnemies(time) {
+            // Make enemies move and attack
+            for (const enemy of enemies) {
+                if (enemy && enemy.health > 0) {
+                    // Simple movement toward player
+                    const direction = new THREE.Vector3();
+                    direction.subVectors(camera.position, enemy.position).normalize();
+                    direction.y = 0; // Keep enemies on the ground
+                    
+                    // Move slowly toward player
+                    const moveSpeed = 0.01;
+                    const newPosition = enemy.position.clone().add(direction.multiplyScalar(moveSpeed));
+                    
+                    // Simple collision check for enemies
+                    let canMove = true;
+                    for (const obj of collisionObjects) {
+                        const enemyBox = new THREE.Box3().setFromCenterAndSize(
+                            newPosition,
+                            new THREE.Vector3(0.5, 1, 0.5)
+                        );
+                        const objBox = new THREE.Box3().setFromObject(obj);
+                        
+                        if (enemyBox.intersectsBox(objBox)) {
+                            canMove = false;
+                            break;
+                        }
+                    }
+                    
+                    if (canMove) {
+                        enemy.position.copy(newPosition);
+                    }
+                    
+                    // Attack player with projectiles
+                    const attackCooldown = 2000; // 2 seconds
+                    if (time - enemy.lastAttack > attackCooldown) {
+                        enemyAttack(enemy);
+                        enemy.lastAttack = time;
+                    }
+                }
+            }
+        }
+        
+        function enemyAttack(enemy) {
+            // Create a projectile
+            const projectileGeometry = new THREE.SphereGeometry(0.2, 8, 8);
+            const projectileMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+            const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
+            
+            // Position the projectile at the enemy
+            projectile.position.copy(enemy.position);
+            projectile.position.y += 1; // Adjust height
+            
+            // Set direction toward player
+            const direction = new THREE.Vector3();
+            direction.subVectors(camera.position, projectile.position).normalize();
+            projectile.userData.velocity = direction.multiplyScalar(0.2);
+            projectile.userData.damage = 10;
+            
+            scene.add(projectile);
+            enemyProjectiles.push(projectile);
+        }
+        
+        function updateProjectiles() {
+            // Update enemy projectiles
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const projectile = enemyProjectiles[i];
+                projectile.position.add(projectile.userData.velocity);
+                
+                // Check for collision with player
+                const distance = projectile.position.distanceTo(camera.position);
+                if (distance < 1.5) {
+                    // Hit player
+                    playerHealth -= projectile.userData.damage;
+                    document.getElementById('health').textContent = `Health: ${playerHealth}`;
+                    
+                    // Visual feedback
+                    document.getElementById('damage-overlay').style.opacity = 0.5;
+                    setTimeout(() => {
+                        document.getElementById('damage-overlay').style.opacity = 0;
+                    }, 200);
+                    
+                    // Remove projectile
+                    scene.remove(projectile);
+                    enemyProjectiles.splice(i, 1);
+                    
+                    // Check if player is dead
+                    if (playerHealth <= 0) {
+                        showMessage("MISSION FAILED!");
+                        controls.unlock();
+                    }
+                    continue;
+                }
+                
+                // Remove projectiles that are too far away
+                if (projectile.position.length() > 100) {
+                    scene.remove(projectile);
+                    enemyProjectiles.splice(i, 1);
+                }
+            }
+        }
+        
+        function onKeyDown(event) {
+            if (!controls.isLocked) return;
+            
+            switch (event.code) {
+                case 'KeyW':
+                case 'ArrowUp':
+                    moveForward = true;
+                    break;
+                case 'KeyA':
+                case 'ArrowLeft':
+                    moveLeft = true;
+                    break;
+                case 'KeyS':
+                case 'ArrowDown':
+                    moveBackward = true;
+                    break;
+                case 'KeyD':
+                case 'ArrowRight':
+                    moveRight = true;
+                    break;
+                case 'Space':
+                    if (canJump === true) velocity.y += 350;
+                    canJump = false;
+                    break;
+            }
+        }
+        
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'KeyW':
+                case 'ArrowUp':
+                    moveForward = false;
+                    break;
+                case 'KeyA':
+                case 'ArrowLeft':
+                    moveLeft = false;
+                    break;
+                case 'KeyS':
+                case 'ArrowDown':
+                    moveBackward = false;
+                    break;
+                case 'KeyD':
+                case 'ArrowRight':
+                    moveRight = false;
+                    break;
+            }
+        }
+        
+        function showMessage(text) {
+            const messageElement = document.getElementById('message');
+            messageElement.textContent = text;
+            messageElement.style.opacity = 1;
+            
+            setTimeout(() => {
+                messageElement.style.opacity = 0;
+            }, 3000);
+        }
+        
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (controls.isLocked) {
+                const time = performance.now();
+                const delta = (time - prevTime) / 1000;
+                
+                // Apply movement velocity
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.y -= 9.8 * 100.0 * delta; // gravity
+                
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize(); // this ensures consistent movements in all directions
+                
+                if (moveForward || moveBackward) velocity.z -= direction.z * 400.0 * delta;
+                if (moveLeft || moveRight) velocity.x -= direction.x * 400.0 * delta;
+                
+                // Calculate new position
+                const oldPosition = camera.position.clone();
+                controls.moveRight(-velocity.x * delta);
+                controls.moveForward(-velocity.z * delta);
+                
+                // Check for collision
+                if (checkCollision(camera.position)) {
+                    // Revert to old position if collision detected
+                    camera.position.copy(oldPosition);
+                }
+                
+                camera.position.y += (velocity.y * delta);
+                
+                if (camera.position.y < 1.6) {
+                    velocity.y = 0;
+                    camera.position.y = 1.6;
+                    canJump = true;
+                }
+                
+                prevTime = time;
+                
+                // Update enemies and projectiles
+                updateEnemies(time);
+                updateProjectiles();
+            }
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Start the game
+        init();
+    </script>
+</body>
+</html>
